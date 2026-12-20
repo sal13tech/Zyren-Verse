@@ -1,25 +1,22 @@
 {
-"version": "2.0.0",
-"tasks": [
-{
-"label": "Velora: GitHub'a gönder ve siteyi güncelle",
-"type": "process",
-"command": "powershell.exe",
-"args": [
-"-NoProfile",
-"-ExecutionPolicy",
-"Bypass",
-"-Command",
-"git add -A; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git diff --cached --quiet; if ($LASTEXITCODE -eq 0) { Write-Host 'Yeni degisiklik yok.'; git push; exit $LASTEXITCODE }; git commit -m 'Velora update'; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git push; exit $LASTEXITCODE"
-],
-"options": {
-"cwd": "${workspaceFolder}"
-},
-"group": {
-"kind": "build",
-"isDefault": true
-},
-"problemMatcher": []
-}
-]
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Zyren Verse: GitHub'a gönder ve siteyi güncelle",
+      "type": "process",
+      "command": "bash",
+      "args": [
+        "-c",
+        "git add -A || exit $?; if git diff --cached --quiet; then echo 'Yeni degisiklik yok.'; git push; exit $?; fi; git commit -m 'Zyren Verse update' || exit $?; git push"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    }
+  ]
 }
