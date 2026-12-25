@@ -1,167 +1,166 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import type { Kategori, Urun } from "@/lib/types";
 
-import type { Kategori, StoreContextTipi, Urun } from "@/lib/types";
+export interface SepetKalemi {
+  urunId: string;
+  adet: number;
+}
 
-import {
-  kategoriEkleApi,
-  kategoriGuncelleApi,
-  kategoriSilApi,
-  sifirlaApi,
-  urunEkleApi,
-  urunGuncelleApi,
-  urunSilApi,
-  verileriYukle,
-  yeniId,
-} from "@/lib/storage";
+interface StoreContextValue {
+  kategoriler: Kategori[];
+  urunler: Urun[];
+  veritabaniBagli: boolean;
+  yukleniyor: boolean;
+  favoriler: string[];
+  toggleFavori: (urunId: string) => void;
+  sepet: SepetKalemi[];
+  sepetToplamAdet: number;
+  sepetToplamTutar: number;
+  sepeteEkle: (urunId: string, adet?: number) => void;
+  sepetAdetGuncelle: (urunId: string, adet: number) => void;
+  sepettenCikar: (urunId: string) => void;
+  sepetiTemizle: () => void;
+  veriyiYenile: () => Promise<void>;
+}
 
-const StoreContext = createContext<StoreContextTipi | null>(null);
+const StoreContext = createContext<StoreContextValue | undefined>(undefined);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
-  const [urunler, setUrunler] = useState<Urun[]>([]);
+export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [kategoriler, setKategoriler] = useState<Kategori[]>([]);
-  const [hazir, setHazir] = useState(false);
+  const [urunler, setUrunler] = useState<Urun[]>([]);
+  const [veritabaniBagli, setVeritabaniBagli] = useState(false);
+  const [yukleniyor, setYukleniyor] = useState(true);
+  const [favoriler, setFavoriler] = useState<string[]>([]);
+  const [sepet, setSepet] = useState<SepetKalemi[]>([]);
 
-  /* Sunucudan veri çek */
   useEffect(() => {
-    (async () => {
-      const veri = await verileriYukle();
-      setUrunler(veri.urunler);
-      setKategoriler(veri.kategoriler);
-      setHazir(true);
-    })();
+    try {
+      const savedFav = localStorage.getItem("zyren_favoriler");
+      if (savedFav) setFavoriler(JSON.parse(savedFav));
+      const savedSepet = localStorage.getItem("zyren_sepet");
+      if (savedSepet) setSepet(JSON.parse(savedSepet));
+    } catch {
+      // localStorage erişilemiyorsa sessizce geç
+    }
   }, []);
 
-  const urunEkle: StoreContextTipi["urunEkle"] = useCallback((veri) => {
-    const yeni: Urun = {
-      ...veri,
-      id: yeniId("urun"),
-      createdAt: Date.now(),
-    };
-    setUrunler((onceki) => [yeni, ...onceki]);
-    urunEkleApi(yeni);
-    return yeni;
+  const veriyiYenile = useCallback(async () => {
+    setYukleniyor(true);
+    try {
+      const res = await fetch("/api/veri", { cache: "no-store" });
+      if (!res.ok) throw new Error("Veri alınamadı");
+      const data = await res.json();
+      setKategoriler(data.kategoriler ?? []);
+      setUrunler(data.urunler ?? []);
+      setVeritabaniBagli(Boolean(data.veritabaniBagli));
+    } catch (err) {
+      console.error("Mağaza verisi yüklenirken hata:", err);
+    } finally {
+      setYukleniyor(false);
+    }
   }, []);
 
-  const urunGuncelle: StoreContextTipi["urunGuncelle"] = useCallback(
-    (id, veri) => {
-      setUrunler((onceki) =>
-        onceki.map((u) => (u.id === id ? { ...u, ...veri } : u)),
-      );
-      urunGuncelleApi(id, veri);
-    },
-    [],
-  );
+  useEffect(() => {
+    veriyiYenile();
+  }, [veriyiYenile]);
 
-  const urunSil: StoreContextTipi["urunSil"] = useCallback((id) => {
-    setUrunler((onceki) => onceki.filter((u) => u.id !== id));
-    urunSilApi(id);
-  }, []);
-
-  const kategoriEkle: StoreContextTipi["kategoriEkle"] = useCallback((veri) => {
-    const yeni: Kategori = {
-      ...veri,
-      id: yeniId("kat"),
-      sira: 0,
-    };
-
-    setKategoriler((onceki) => {
-      const maxSira = onceki.reduce((m, k) => Math.max(m, k.sira), 0);
-      yeni.sira = maxSira + 1;
-      return [...onceki, yeni];
+  const toggleFavori = useCallback((urunId: string) => {
+    setFavoriler((onceki) => {
+      const yeni = onceki.includes(urunId)
+        ? onceki.filter((id) => id !== urunId)
+        : [...onceki, urunId];
+      try {
+        localStorage.setItem("zyren_favoriler", JSON.stringify(yeni));
+      } catch {}
+      return yeni;
     });
-
-    window.setTimeout(() => kategoriEkleApi(yeni), 0);
-
-    return yeni;
   }, []);
 
-  const kategoriGuncelle: StoreContextTipi["kategoriGuncelle"] = useCallback(
-    (id, veri) => {
-      setKategoriler((onceki) =>
-        onceki.map((k) => (k.id === id ? { ...k, ...veri } : k)),
-      );
-      kategoriGuncelleApi(id, veri);
+  const sepetKaydet = useCallback((yeni: SepetKalemi[]) => {
+    setSepet(yeni);
+    try {
+      localStorage.setItem("zyren_sepet", JSON.stringify(yeni));
+    } catch {}
+  }, []);
+
+  const sepeteEkle = useCallback(
+    (urunId: string, adet = 1) => {
+      setSepet((onceki) => {
+        const mevcut = onceki.find((k) => k.urunId === urunId);
+        const yeni = mevcut
+          ? onceki.map((k) => (k.urunId === urunId ? { ...k, adet: k.adet + adet } : k))
+          : [...onceki, { urunId, adet }];
+        try {
+          localStorage.setItem("zyren_sepet", JSON.stringify(yeni));
+        } catch {}
+        return yeni;
+      });
     },
-    [],
+    []
   );
 
-  const kategoriSil: StoreContextTipi["kategoriSil"] = useCallback((id) => {
-    setKategoriler((onceki) => onceki.filter((k) => k.id !== id));
-    setUrunler((onceki) => onceki.filter((u) => u.kategoriId !== id));
-    kategoriSilApi(id);
-  }, []);
-
-  const kategoriBul = useCallback(
-    (id: string) => kategoriler.find((k) => k.id === id),
-    [kategoriler],
-  );
-
-  const urunleriKategoriyeGore = useCallback(
-    (kategoriId: string) => urunler.filter((u) => u.kategoriId === kategoriId),
-    [urunler],
-  );
-
-  const fabrikaAyarlarinaDonCallback = useCallback(() => {
-    sifirlaApi().then((yeni) => {
-      if (yeni) {
-        setUrunler(yeni.urunler);
-        setKategoriler(yeni.kategoriler);
+  const sepetAdetGuncelle = useCallback(
+    (urunId: string, adet: number) => {
+      if (adet <= 0) {
+        sepetKaydet(sepet.filter((k) => k.urunId !== urunId));
+        return;
       }
-    });
-  }, []);
-
-  const deger = useMemo<StoreContextTipi>(
-    () => ({
-      urunler,
-      kategoriler,
-      hazir,
-      urunEkle,
-      urunGuncelle,
-      urunSil,
-      kategoriEkle,
-      kategoriGuncelle,
-      kategoriSil,
-      kategoriBul,
-      urunleriKategoriyeGore,
-      fabrikaAyarlarinaDon: fabrikaAyarlarinaDonCallback,
-    }),
-    [
-      urunler,
-      kategoriler,
-      hazir,
-      urunEkle,
-      urunGuncelle,
-      urunSil,
-      kategoriEkle,
-      kategoriGuncelle,
-      kategoriSil,
-      kategoriBul,
-      urunleriKategoriyeGore,
-      fabrikaAyarlarinaDonCallback,
-    ],
+      sepetKaydet(sepet.map((k) => (k.urunId === urunId ? { ...k, adet } : k)));
+    },
+    [sepet, sepetKaydet]
   );
+
+  const sepettenCikar = useCallback(
+    (urunId: string) => {
+      sepetKaydet(sepet.filter((k) => k.urunId !== urunId));
+    },
+    [sepet, sepetKaydet]
+  );
+
+  const sepetiTemizle = useCallback(() => sepetKaydet([]), [sepetKaydet]);
+
+  const sepetToplamAdet = useMemo(
+    () => sepet.reduce((sum, item) => sum + item.adet, 0),
+    [sepet]
+  );
+
+  const sepetToplamTutar = useMemo(() => {
+    return sepet.reduce((sum, item) => {
+      const urun = urunler.find((u) => u.id === item.urunId);
+      return sum + (urun ? Number(urun.fiyat) * item.adet : 0);
+    }, 0);
+  }, [sepet, urunler]);
 
   return (
-    <StoreContext.Provider value={deger}>{children}</StoreContext.Provider>
+    <StoreContext.Provider
+      value={{
+        kategoriler,
+        urunler,
+        veritabaniBagli,
+        yukleniyor,
+        favoriler,
+        toggleFavori,
+        sepet,
+        sepetToplamAdet,
+        sepetToplamTutar,
+        sepeteEkle,
+        sepetAdetGuncelle,
+        sepettenCikar,
+        sepetiTemizle,
+        veriyiYenile,
+      }}
+    >
+      {children}
+    </StoreContext.Provider>
   );
 }
 
-export function useStore(): StoreContextTipi {
+export function useStore() {
   const ctx = useContext(StoreContext);
   if (!ctx) {
-    throw new Error(
-      "useStore, StoreProvider içinde kullanılmalı. app/layout.tsx'e <StoreProvider> ekledin mi?",
-    );
+    throw new Error("useStore yalnızca StoreProvider içinde kullanılabilir.");
   }
   return ctx;
 }

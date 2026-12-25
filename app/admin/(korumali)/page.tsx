@@ -1,222 +1,190 @@
 "use client";
 
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useMemo, useState, useEffect } from "react";
+import { ArrowUpRight, Plus, Eye, TrendingUp, ShoppingCart, Package } from "lucide-react";
 import { useStore } from "@/contexts/StoreContext";
+import type { ZiyaretIstatistikleri } from "@/lib/types";
 
-const TRY_FORMATTER = new Intl.NumberFormat("tr-TR", {
-  style: "currency",
-  currency: "TRY",
-  maximumFractionDigits: 0,
-});
+export default function AdminDashboardPage() {
+  const { urunler, kategoriler, veritabaniBagli } = useStore();
+  const [ziyaret, setZiyaret] = useState<ZiyaretIstatistikleri | null>(null);
+  const [siparisSayisi, setSiparisSayisi] = useState(0);
 
-const PARA = (n: number) => TRY_FORMATTER.format(n);
-
-export default function AdminDashboard() {
-  const { urunler, kategoriler, hazir } = useStore();
-  const [saat, setSaat] = useState<string>("");
-
-  // Canlı Saat Efekti
   useEffect(() => {
-    const interval = setInterval(() => {
-      const now = new Date();
-      setSaat(now.toLocaleTimeString("tr-TR", { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-    }, 1000);
-    return () => clearInterval(interval);
+    fetch("/api/goruntuleme", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setZiyaret(d);
+      })
+      .catch(() => {});
+
+    fetch("/api/siparisler", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.siparisler) setSiparisSayisi(d.siparisler.length);
+      })
+      .catch(() => {});
   }, []);
 
-  const istatistikler = useMemo(() => {
-    const toplamUrun = urunler.length;
-    const toplamKategori = kategoriler.length;
-    
-    const potansiyelCiro = urunler.reduce((t, u) => t + (u.fiyat * (u.stok || 0)), 0);
-    const toplamDeger = urunler.reduce((t, u) => t + u.fiyat, 0);
-    const ortalamaFiyat = toplamUrun > 0 ? Math.round(toplamDeger / toplamUrun) : 0;
-    
-    const toplamStok = urunler.reduce((t, u) => t + (u.stok || 0), 0);
-    const stoktaOlan = urunler.filter((u) => u.stok > 3).length;
-    const kritikStok = urunler.filter((u) => u.stok > 0 && u.stok <= 3).length;
-    const tukenenler = urunler.filter((u) => u.stok === 0).length;
-
-    const kategoriDagilimi = kategoriler.map(kat => {
-      const katUrunler = urunler.filter(u => u.kategoriId === kat.id);
-      const katStok = katUrunler.reduce((t, u) => t + (u.stok || 0), 0);
-      return {
-        ...kat,
-        urunSayisi: katUrunler.length,
-        stokSayisi: katStok,
-        yuzde: toplamUrun > 0 ? Math.round((katUrunler.length / toplamUrun) * 100) : 0
-      };
-    }).sort((a, b) => b.urunSayisi - a.urunSayisi);
-
-    // Log / Aktivite Akışı için son eklenenler
-    const sonEklenenler = [...urunler].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
-
-    return {
-      toplamUrun,
-      toplamKategori,
-      potansiyelCiro,
-      ortalamaFiyat,
-      toplamStok,
-      stoktaOlan,
-      kritikStok,
-      tukenenler,
-      kategoriDagilimi,
-      sonEklenenler
-    };
-  }, [urunler, kategoriler]);
-
-  // Zaman Formatlayıcı (Loglar için)
-  const zamanFormatla = (ts: number) => {
-    const fark = Date.now() - ts;
-    const dakika = Math.floor(fark / 60000);
-    if (dakika < 1) return "Az önce";
-    if (dakika < 60) return `${dakika} dk önce`;
-    const saat = Math.floor(dakika / 60);
-    if (saat < 24) return `${saat} sa önce`;
-    return `${Math.floor(saat / 24)} gün önce`;
-  };
-
-  if (!hazir) {
-    return <div style={{ padding: "60px 20px", textAlign: "center", color: "#999", letterSpacing: 2 }}>YÜKLENİYOR…</div>;
-  }
-
-  const cardStyle = {
-    backgroundColor: "#ffffff",
-    border: "1px solid rgba(0, 0, 0, 0.04)",
-    borderRadius: 16,
-    boxShadow: "0 4px 20px rgba(30, 30, 30, 0.03), 0 1px 3px rgba(30, 30, 30, 0.02)",
-    padding: 24,
-  };
+  const ortalamaFiyat =
+    urunler.length > 0
+      ? Math.round(urunler.reduce((acc, u) => acc + Number(u.fiyat || 0), 0) / urunler.length)
+      : 0;
+  const maxGunluk = Math.max(1, ...(ziyaret?.sonGunler?.map((g) => g.sayi) ?? [1]));
 
   return (
-    <div style={{ maxWidth: 1400, margin: "0 auto", paddingBottom: 40, fontFamily: "system-ui, -apple-system, sans-serif" }}>
-      
-      {/* ÜST BİLGİ ÇUBUĞU (Sistem Durumu ve Saat) */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, padding: "0 4px" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ display: "block", width: 10, height: 10, borderRadius: "50%", backgroundColor: "#2e7d32", boxShadow: "0 0 8px rgba(46, 125, 50, 0.6)", animation: "pulse 2s infinite" }}></span>
-          <span style={{ fontSize: 11, fontWeight: 700, color: "#2e7d32", letterSpacing: 1 }}>SİSTEM ÇEVRİMİÇİ</span>
-        </div>
-        <div style={{ fontSize: 12, fontWeight: 600, color: "#888" }}>
-          Yerel Saat: <span style={{ color: "#171717" }}>{saat}</span>
-        </div>
-      </div>
-
-      {/* KARŞILAMA */}
-      <div style={{ ...cardStyle, background: "linear-gradient(135deg, #fdfbf7, #ffffff)", borderLeft: "4px solid #a88a56", padding: "26px 28px", marginBottom: 24, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
+    <div className="space-y-8">
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E3DC] pb-6">
         <div>
-          <h2 style={{ margin: "0 0 6px", fontFamily: "Georgia, serif", fontSize: 28, fontWeight: 500, color: "#171717" }}>Yönetim Merkezi</h2>
-          <p style={{ margin: 0, color: "#7d7d7d", fontSize: 13 }}>Tüm mağaza operasyonlarına buradan hakim olun.</p>
+          <p className="text-[10px] tracking-[0.24em] uppercase text-[#6E6C67]">Operasyon Paneli</p>
+          <h1 className="font-serif text-4xl font-light tracking-tight mt-1">Genel Bakış</h1>
         </div>
-        <div style={{ display: "flex", gap: 10 }}>
-          <Link href="/" target="_blank" style={{ padding: "10px 20px", backgroundColor: "#fff", border: "1px solid #ddd", borderRadius: 8, fontSize: 12, fontWeight: 600, color: "#333", textDecoration: "none" }}>
-            Siteyi Gör ↗
+        <div className="flex items-center gap-3">
+          <span
+            className={`text-[10px] tracking-[0.16em] uppercase px-3 py-1.5 border ${
+              veritabaniBagli
+                ? "bg-white text-emerald-800 border-emerald-200"
+                : "bg-white text-amber-800 border-amber-200"
+            }`}
+          >
+            {veritabaniBagli ? "Neon DB Aktif" : "Bellek İçi Mod"}
+          </span>
+          <Link
+            href="/admin/urunler"
+            className="inline-flex items-center gap-2 bg-[#0A0A0A] text-white px-4 py-2 text-[11px] tracking-[0.16em] uppercase hover:bg-[#1E1E1E] transition"
+          >
+            <Plus className="h-3.5 w-3.5" /> Yeni Ürün
           </Link>
-          <Link href="/admin/urunler" style={{ padding: "10px 20px", backgroundColor: "#171717", borderRadius: 8, fontSize: 12, fontWeight: 600, color: "#fff", textDecoration: "none" }}>
-            + Hızlı Ürün Ekle
+        </div>
+      </div>
+
+      {/* Primary KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 border border-[#E5E3DC] bg-white divide-y lg:divide-y-0 lg:divide-x divide-[#E5E3DC]">
+        <div className="p-6">
+          <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#6E6C67]">
+            <span>Bugün Ziyaret</span>
+            <Eye className="h-3.5 w-3.5" />
+          </div>
+          <p className="font-serif text-4xl mt-3">{ziyaret?.bugun ?? 0}</p>
+          <p className="text-[11px] text-[#6E6C67] mt-1">Son 7 gün: {ziyaret?.son7Gun ?? 0}</p>
+        </div>
+        <div className="p-6">
+          <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#6E6C67]">
+            <span>Siparişler</span>
+            <ShoppingCart className="h-3.5 w-3.5" />
+          </div>
+          <p className="font-serif text-4xl mt-3">{siparisSayisi}</p>
+          <Link href="/admin/siparisler" className="text-[11px] text-[#0A0A0A] hover:underline mt-1 inline-flex items-center gap-0.5">
+            Siparişleri aç <ArrowUpRight className="h-3 w-3" />
           </Link>
         </div>
+        <div className="p-6">
+          <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#6E6C67]">
+            <span>Aktif Katalog</span>
+            <Package className="h-3.5 w-3.5" />
+          </div>
+          <p className="font-serif text-4xl mt-3">{urunler.length}</p>
+          <p className="text-[11px] text-[#6E6C67] mt-1">{kategoriler.length} kategori</p>
+        </div>
+        <div className="p-6">
+          <div className="flex items-center justify-between text-[10px] tracking-[0.18em] uppercase text-[#6E6C67]">
+            <span>Ortalama Fiyat</span>
+            <TrendingUp className="h-3.5 w-3.5" />
+          </div>
+          <p className="font-serif text-4xl mt-3">₺{ortalamaFiyat.toLocaleString("tr-TR")}</p>
+          <p className="text-[11px] text-[#6E6C67] mt-1">Toplam ziyaret: {ziyaret?.toplam ?? 0}</p>
+        </div>
       </div>
 
-      {/* METRİKLER */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16, marginBottom: 24 }}>
-        
-        <div style={{ ...cardStyle, borderTop: "3px solid #8f733f" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
-            <span style={{ color: "#8f8a82", fontSize: 11, fontWeight: 700, letterSpacing: 1 }}>POTANSİYEL CİRO</span>
-            <span style={{ fontSize: 18 }}>💰</span>
+      {/* Split Layout: Traffic Chart + Quick Operations */}
+      <div className="grid lg:grid-cols-12 gap-6">
+        <section className="lg:col-span-8 bg-white border border-[#E5E3DC] p-6">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <p className="text-[10px] tracking-[0.2em] uppercase text-[#6E6C67]">Analitik</p>
+              <h2 className="font-serif text-2xl mt-0.5">Son 7 Günlük Trafik</h2>
+            </div>
+            <span className="text-xs text-[#6E6C67]">Toplam {ziyaret?.son7Gun ?? 0}</span>
           </div>
-          <div style={{ fontFamily: "Georgia, serif", fontSize: 32, color: "#171717", fontWeight: 500, marginBottom: 4 }}>{PARA(istatistikler.potansiyelCiro)}</div>
-          <div style={{ color: "#999", fontSize: 11, fontWeight: 500 }}>stoktaki toplam değer</div>
-        </div>
-
-        <div style={{ ...cardStyle, borderTop: "3px solid #171717" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
-            <span style={{ color: "#8f8a82", fontSize: 11, fontWeight: 700, letterSpacing: 1 }}>ENVANTER</span>
-            <span style={{ fontSize: 18 }}>📦</span>
-          </div>
-          <div style={{ fontFamily: "Georgia, serif", fontSize: 32, color: "#171717", fontWeight: 500, marginBottom: 4 }}>{istatistikler.toplamStok} <span style={{ fontSize: 14, color: "#999" }}>adet</span></div>
-          <div style={{ color: "#999", fontSize: 11, fontWeight: 500 }}>fiziksel ürün sayısı</div>
-        </div>
-
-        <div style={{ ...cardStyle, borderTop: "3px solid #2e7d32" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
-            <span style={{ color: "#8f8a82", fontSize: 11, fontWeight: 700, letterSpacing: 1 }}>ÜRÜN ÇEŞİDİ</span>
-            <span style={{ fontSize: 18 }}>🏷️</span>
-          </div>
-          <div style={{ fontFamily: "Georgia, serif", fontSize: 32, color: "#171717", fontWeight: 500, marginBottom: 4 }}>{istatistikler.toplamUrun}</div>
-          <div style={{ color: "#999", fontSize: 11, fontWeight: 500 }}>{istatistikler.toplamKategori} kategoride</div>
-        </div>
-
-        <div style={{ ...cardStyle, borderTop: "3px solid #c62828" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}>
-            <span style={{ color: "#8f8a82", fontSize: 11, fontWeight: 700, letterSpacing: 1 }}>STOK UYARISI</span>
-            <span style={{ fontSize: 18 }}>⚠️</span>
-          </div>
-          <div style={{ fontFamily: "Georgia, serif", fontSize: 32, color: istatistikler.kritikStok > 0 ? "#c62828" : "#171717", fontWeight: 500, marginBottom: 4 }}>{istatistikler.kritikStok + istatistikler.tukenenler}</div>
-          <div style={{ color: "#999", fontSize: 11, fontWeight: 500 }}>kritik veya tükenmiş ürün</div>
-        </div>
-
-      </div>
-
-      {/* ORTA ALAN (Grafik ve Log Akışı) */}
-      <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 16, marginBottom: 32 }}>
-        
-        {/* KATEGORİ GRAFİĞİ */}
-        <div style={cardStyle}>
-          <h3 style={{ margin: "0 0 20px", fontFamily: "Georgia, serif", fontSize: 18, color: "#171717", fontWeight: 600 }}>Kategori Dağılımı</h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            {istatistikler.kategoriDagilimi.length === 0 ? (
-              <p style={{ fontSize: 13, color: "#999" }}>Henüz kategori yok.</p>
-            ) : (
-              istatistikler.kategoriDagilimi.map((kat) => (
-                <div key={kat.id}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 600, color: "#444", marginBottom: 6 }}>
-                    <span>{kat.sembol} {kat.isim}</span>
-                    <span>{kat.urunSayisi} Ürün</span>
-                  </div>
-                  <div style={{ height: 6, backgroundColor: "rgba(20,20,20,0.05)", borderRadius: 10, overflow: "hidden" }}>
-                    <div style={{ height: "100%", backgroundColor: "#171717", borderRadius: 10, width: `${kat.yuzde}%`, transition: "width 1s ease" }}></div>
-                  </div>
+          <div className="grid grid-cols-7 gap-3 items-end h-44 pt-4 border-t border-[#E5E3DC]/70">
+            {(ziyaret?.sonGunler ?? []).map((g) => {
+              const yukseklik = Math.max(6, Math.round((g.sayi / maxGunluk) * 100));
+              return (
+                <div key={g.tarih} className="flex flex-col items-center gap-2 h-full justify-end">
+                  <span className="text-[11px] tabular-nums text-[#6E6C67]">{g.sayi}</span>
+                  <div className="w-full max-w-[36px] bg-[#0A0A0A] transition-all" style={{ height: `${yukseklik}%` }} />
+                  <span className="text-[10px] text-[#6E6C67] whitespace-nowrap">{g.etiket}</span>
                 </div>
-              ))
-            )}
+              );
+            })}
           </div>
-        </div>
+        </section>
 
-        {/* CANLI AKTİVİTE AKIŞI (LOG PANELİ) */}
-        <div style={{ ...cardStyle, display: "flex", flexDirection: "column" }}>
-          <h3 style={{ margin: "0 0 20px", fontFamily: "Georgia, serif", fontSize: 18, color: "#171717", fontWeight: 600, display: "flex", justifyContent: "space-between" }}>
-            Son Aktiviteler <span style={{ fontSize: 10, backgroundColor: "#eee", padding: "2px 6px", borderRadius: 4, color: "#666" }}>CANLI</span>
-          </h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-            {istatistikler.sonEklenenler.map((urun, i) => (
-              <div key={urun.id} style={{ display: "flex", gap: 12, alignItems: "flex-start", position: "relative" }}>
-                {/* Zaman Tüneli Çizgisi */}
-                {i !== istatistikler.sonEklenenler.length - 1 && (
-                  <div style={{ position: "absolute", left: 5, top: 18, bottom: -16, width: 1, backgroundColor: "#eee" }}></div>
-                )}
-                <div style={{ width: 10, height: 10, borderRadius: "50%", backgroundColor: "#a88a56", marginTop: 4, zIndex: 1, border: "2px solid #fff", boxShadow: "0 0 0 1px #a88a56" }}></div>
-                <div>
-                  <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#333" }}>Yeni ürün eklendi: <strong style={{ color: "#171717" }}>{urun.isim}</strong></p>
-                  <span style={{ fontSize: 10, color: "#999" }}>{zamanFormatla(urun.createdAt)}</span>
-                </div>
-              </div>
-            ))}
-            {istatistikler.sonEklenenler.length === 0 && (
-              <p style={{ fontSize: 12, color: "#999" }}>Henüz aktivite yok.</p>
-            )}
+        <section className="lg:col-span-4 bg-white border border-[#E5E3DC] p-6 flex flex-col justify-between gap-6">
+          <div>
+            <p className="text-[10px] tracking-[0.2em] uppercase text-[#6E6C67]">Hızlı Erişim</p>
+            <h2 className="font-serif text-2xl mt-0.5">Operasyon</h2>
+            <div className="mt-5 divide-y divide-[#E5E3DC]/70 text-xs">
+              <Link href="/admin/urunler" className="py-3 flex items-center justify-between hover:pl-1 transition-all">
+                <span>Ürün & Fiyat Güncelle</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#6E6C67]" />
+              </Link>
+              <Link href="/admin/siparisler" className="py-3 flex items-center justify-between hover:pl-1 transition-all">
+                <span>Sipariş Durumlarını Yönet</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#6E6C67]" />
+              </Link>
+              <Link href="/admin/kuponlar" className="py-3 flex items-center justify-between hover:pl-1 transition-all">
+                <span>İndirim Kodu Oluştur</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#6E6C67]" />
+              </Link>
+              <Link href="/admin/ayarlar" className="py-3 flex items-center justify-between hover:pl-1 transition-all">
+                <span>Veritabanı & Sıfırlama</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[#6E6C67]" />
+              </Link>
+            </div>
           </div>
-          <div style={{ marginTop: "auto", paddingTop: 16 }}>
-             <Link href="/admin/urunler" style={{ display: "block", textAlign: "center", width: "100%", padding: "8px", backgroundColor: "#f9f9f9", borderRadius: 8, fontSize: 11, fontWeight: 600, color: "#555", textDecoration: "none" }}>
-               Tümünü Gör
-             </Link>
-          </div>
-        </div>
-
+          <Link
+            href="/"
+            className="w-full text-center border border-[#0A0A0A] py-2.5 text-[11px] tracking-[0.18em] uppercase hover:bg-[#0A0A0A] hover:text-white transition"
+          >
+            3D Mağazayı Önizle
+          </Link>
+        </section>
       </div>
 
+      {/* Latest Products Table */}
+      <section className="bg-white border border-[#E5E3DC]">
+        <div className="px-6 py-4 border-b border-[#E5E3DC] flex items-center justify-between">
+          <h2 className="font-serif text-2xl">Son Ürünler</h2>
+          <Link href="/admin/urunler" className="text-[11px] tracking-[0.14em] uppercase text-[#6E6C67] hover:text-[#0A0A0A]">
+            Tüm Katalog →
+          </Link>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm text-left">
+            <thead className="text-[10px] tracking-[0.18em] uppercase text-[#6E6C67] border-b border-[#E5E3DC]">
+              <tr>
+                <th className="py-3 px-6">Ürün</th>
+                <th className="py-3 px-6">Kategori</th>
+                <th className="py-3 px-6 text-right">Stok</th>
+                <th className="py-3 px-6 text-right">Fiyat</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E5E3DC]/60">
+              {urunler.slice(0, 6).map((u) => (
+                <tr key={u.id} className="hover:bg-[#FAFAF8]">
+                  <td className="py-3.5 px-6 font-medium">{u.isim}</td>
+                  <td className="py-3.5 px-6 text-xs text-[#6E6C67] uppercase tracking-wider">{u.kategori_id}</td>
+                  <td className="py-3.5 px-6 text-right tabular-nums text-xs">{u.stok}</td>
+                  <td className="py-3.5 px-6 text-right tabular-nums font-medium">₺{Number(u.fiyat).toLocaleString("tr-TR")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

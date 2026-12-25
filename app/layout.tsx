@@ -1,62 +1,36 @@
 import type { Metadata } from "next";
-import { StoreProvider } from "@/contexts/StoreContext";
+import { Cormorant_Garamond, Inter } from "next/font/google";
 import "./globals.css";
+import { StoreProvider } from "@/contexts/StoreContext";
+
+const cormorant = Cormorant_Garamond({
+  subsets: ["latin", "latin-ext"],
+  weight: ["300", "400", "500", "600"],
+  variable: "--font-cormorant",
+});
+
+const inter = Inter({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-inter",
+});
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://zyren-verse-lilac.vercel.app"),
-  title: {
-    default: "Zyren Versé | Zamansız Takı ve Mücevher Tasarımları",
-    template: "%s | Zyren Versé",
-  },
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://zyren-verse-lilac.vercel.app"),
+  title: "Zyren Versé | Minimalist Takı, Aksesuar & Saat",
   description:
-    "Zyren Versé ile her detayda zarafet. Kendine özgü stilini yansıtan zamansız kolye, küpe, bileklik ve yüzük modellerini keşfet.",
-  keywords: [
-    "Zyren Versé",
-    "takı",
-    "mücevher",
-    "kolye",
-    "küpe",
-    "bileklik",
-    "yüzük",
-    "kuğu kolye",
-    "zamansız takı",
-    "modern zarafet",
-  ],
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
-  },
+    "Her detayda zarafet, her tasarımda karakter. Zyren Versé ile günlük şıklık için zamansız kolye, küpe, bileklik, yüzük ve saat modelleri.",
   openGraph: {
-    type: "website",
+    title: "Zyren Versé | Zarafetin Yeni Yorumu",
+    description: "Minimalist siyah-beyaz estetiğiyle zamansız takı ve aksesuar koleksiyonu.",
     locale: "tr_TR",
-    url: "https://zyren-verse-lilac.vercel.app",
-    siteName: "Zyren Versé",
-    title: "Zyren Versé | Zamansız Takı ve Mücevher Tasarımları",
-    description:
-      "Her detayda zarafet, her tasarımda karakter. Kendine özgü stilini zamansız parçalarla keşfet.",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Zyren Versé | Zamansız Takı ve Mücevher Tasarımları",
-    description:
-      "Her detayda zarafet, her tasarımda karakter. Kendine özgü stilini zamansız parçalarla keşfet.",
+    type: "website",
   },
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="tr">
-      <body>
+    <html lang="tr" className={`${cormorant.variable} ${inter.variable}`}>
+      <body className="font-sans antialiased">
         <StoreProvider>{children}</StoreProvider>
       </body>
     </html>

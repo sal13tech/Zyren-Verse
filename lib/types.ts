@@ -1,38 +1,82 @@
-export type Kategori = {
+export interface Kategori {
   id: string;
   isim: string;
-  sira: number;
-  sembol?: string;
-};
-
-export type Urun = {
-  id: string;
-  isim: string;
-  kategoriId: string;
-  fiyat: number;
-  sembol: string;
-  gorselUrl?: string;
-  etiket?: string;
+  slug: string;
   aciklama: string;
-  createdAt: number;
-  stok: number; // STOK EKLENDİ
-};
+  sira: number;
+}
 
-export type StoreContextTipi = {
-  urunler: Urun[];
+export interface Urun {
+  id: string;
+  isim: string;
+  slug: string;
+  kategori_id: string;
+  fiyat: number;
+  stok: number;
+  sembol: string;
+  aciklama: string;
+  gorsel_url: string | null;
+  shopier_url: string | null;
+  one_cikan: boolean;
+  aktif: boolean;
+  olusturma_tarihi?: string;
+}
+
+export interface MagazaVerisi {
   kategoriler: Kategori[];
-  hazir: boolean;
+  urunler: Urun[];
+  veritabaniBagli: boolean;
+}
 
-  urunEkle: (veri: Omit<Urun, "id" | "createdAt">) => Urun;
-  urunGuncelle: (id: string, veri: Partial<Omit<Urun, "id">>) => void;
-  urunSil: (id: string) => void;
+export interface GunlukZiyaret {
+  tarih: string;
+  etiket: string;
+  sayi: number;
+}
 
-  kategoriEkle: (veri: Omit<Kategori, "id" | "sira">) => Kategori;
-  kategoriGuncelle: (id: string, veri: Partial<Omit<Kategori, "id">>) => void;
-  kategoriSil: (id: string) => void;
+export interface ZiyaretIstatistikleri {
+  bugun: number;
+  son7Gun: number;
+  toplam: number;
+  sonGunler: GunlukZiyaret[];
+  veritabaniBagli: boolean;
+}
 
-  kategoriBul: (id: string) => Kategori | undefined;
-  urunleriKategoriyeGore: (kategoriId: string) => Urun[];
+export interface Kupon {
+  kod: string;
+  yuzde: number;
+  aciklama: string;
+  aktif: boolean;
+}
 
-  fabrikaAyarlarinaDon: () => void;
-};
+export interface SiparisKalemi {
+  urunId: string;
+  isim: string;
+  adet: number;
+  fiyat: number;
+}
+
+export interface Siparis {
+  id: string;
+  musteri_adi: string;
+  telefon: string;
+  sehir: string;
+  adres: string;
+  hediye_paketi: boolean;
+  hediye_notu: string;
+  kupon_kodu: string | null;
+  indirim_tutari: number;
+  toplam_tutar: number;
+  kalemler_json: SiparisKalemi[];
+  durum: string;
+  olusturma_tarihi: string;
+}
+
+export interface UrunYorumu {
+  id: number;
+  urun_id: string;
+  yazar_adi: string;
+  puan: number;
+  yorum: string;
+  olusturma_tarihi: string;
+}

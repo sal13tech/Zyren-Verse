@@ -1,36 +1,17 @@
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
-import { SEED_KATEGORILER, SEED_URUNLER } from "@/lib/seed";
+import { isAdminAuthenticated } from "@/lib/auth";
+import { sifirlaVeri } from "@/lib/storage";
 
 export async function POST() {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+  }
+
   try {
-    const sql = getDb();
-
-    await sql`DELETE FROM urunler`;
-    await sql`DELETE FROM kategoriler`;
-
-    for (const k of SEED_KATEGORILER) {
-      await sql`
-        INSERT INTO kategoriler (id, isim, sira, sembol)
-        VALUES (${k.id}, ${k.isim}, ${k.sira}, ${k.sembol ?? null})
-      `;
-    }
-
-    for (const u of SEED_URUNLER) {
-      await sql`
-        INSERT INTO urunler (
-          id, isim, kategori_id, fiyat, sembol,
-          gorsel_url, etiket, aciklama, created_at
-        ) VALUES (
-          ${u.id}, ${u.isim}, ${u.kategoriId}, ${u.fiyat}, ${u.sembol},
-          ${u.gorselUrl ?? null}, ${u.etiket ?? null}, ${u.aciklama}, ${u.createdAt}
-        )
-      `;
-    }
-
+    await sifirlaVeri();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("POST /api/sifirla hatası:", err);
-    return NextResponse.json({ error: "Sıfırlanamadı" }, { status: 500 });
+    return NextResponse.json({ error: "Veriler sıfırlanamadı." }, { status: 500 });
   }
 }

@@ -1,24 +1,28 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { NextResponse } from "next/server";
+import { isAdminAuthenticated } from "@/lib/auth";
+import { ekleUrun, getTumVeri } from "@/lib/storage";
 
-export async function POST(req: NextRequest) {
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const veri = await getTumVeri();
+  return NextResponse.json({ urunler: veri.urunler });
+}
+
+export async function POST(req: Request) {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+  }
+
   try {
-    const b = await req.json();
-    const sql = getDb();
-
-    await sql`
-      INSERT INTO urunler (
-        id, isim, kategori_id, fiyat, sembol,
-        gorsel_url, etiket, aciklama, created_at, stok
-      ) VALUES (
-        ${b.id}, ${b.isim}, ${b.kategoriId}, ${b.fiyat}, ${b.sembol},
-        ${b.gorselUrl ?? null}, ${b.etiket ?? null}, ${b.aciklama}, ${b.createdAt}, ${b.stok ?? 10}
-      )
-    `;
-
-    return NextResponse.json({ ok: true });
+    const body = await req.json();
+    if (!body?.isim || !body?.kategori_id) {
+      return NextResponse.json({ error: "Ürün adı ve kategori zorunludur." }, { status: 400 });
+    }
+    const urun = await ekleUrun(body);
+    return NextResponse.json({ urun }, { status: 201 });
   } catch (err) {
     console.error("POST /api/urunler hatası:", err);
-    return NextResponse.json({ error: "Eklenemedi" }, { status: 500 });
+    return NextResponse.json({ error: "Ürün eklenemedi." }, { status: 500 });
   }
 }

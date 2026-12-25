@@ -1,46 +1,40 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { NextResponse } from "next/server";
+import { isAdminAuthenticated } from "@/lib/auth";
+import { guncelleUrun, silUrun } from "@/lib/storage";
 
-export async function PATCH(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function PUT(req: Request, context: { params: Promise<{ id: string }> }) {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+  }
+
   try {
-    const { id } = await params;
-    const b = await req.json();
-    const sql = getDb();
-
-    await sql`
-      UPDATE urunler SET
-        isim = COALESCE(${b.isim ?? null}, isim),
-        kategori_id = COALESCE(${b.kategoriId ?? null}, kategori_id),
-        fiyat = COALESCE(${b.fiyat ?? null}, fiyat),
-        sembol = COALESCE(${b.sembol ?? null}, sembol),
-        gorsel_url = COALESCE(${b.gorselUrl ?? null}, gorsel_url),
-        etiket = COALESCE(${b.etiket ?? null}, etiket),
-        aciklama = COALESCE(${b.aciklama ?? null}, aciklama),
-        stok = COALESCE(${b.stok ?? null}, stok)
-      WHERE id = ${id}
-    `;
-
-    return NextResponse.json({ ok: true });
+    const { id } = await context.params;
+    const body = await req.json();
+    const urun = await guncelleUrun(id, body);
+    if (!urun) {
+      return NextResponse.json({ error: "Ürün bulunamadı." }, { status: 404 });
+    }
+    return NextResponse.json({ urun });
   } catch (err) {
-    console.error("PATCH /api/urunler hatası:", err);
-    return NextResponse.json({ error: "Güncellenemedi" }, { status: 500 });
+    console.error("PUT /api/urunler/[id] hatası:", err);
+    return NextResponse.json({ error: "Ürün güncellenemedi." }, { status: 500 });
   }
 }
 
-export async function DELETE(
-  req: NextRequest,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function DELETE(_req: Request, context: { params: Promise<{ id: string }> }) {
+  if (!(await isAdminAuthenticated())) {
+    return NextResponse.json({ error: "Yetkisiz erişim." }, { status: 401 });
+  }
+
   try {
-    const { id } = await params;
-    const sql = getDb();
-    await sql`DELETE FROM urunler WHERE id = ${id}`;
-    return NextResponse.json({ ok: true });
+    const { id } = await context.params;
+    const silindi = await silUrun(id);
+    if (!silindi) {
+      return NextResponse.json({ error: "Ürün bulunamadı." }, { status: 404 });
+    }
+    return NextResponse.json({ basarili: true });
   } catch (err) {
-    console.error("DELETE /api/urunler hatası:", err);
-    return NextResponse.json({ error: "Silinemedi" }, { status: 500 });
+    console.error("DELETE /api/urunler/[id] hatası:", err);
+    return NextResponse.json({ error: "Ürün silinemedi." }, { status: 500 });
   }
 }

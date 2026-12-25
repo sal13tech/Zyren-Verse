@@ -1,36 +1,57 @@
-/**
- * Demo amaçlı basit şifre kontrolü.
- * Gerçek güvenlik DEĞİL — sadece demo hissiyatı için.
- * Şifre: zyren2026
- */
+import { cookies } from "next/headers";
+import crypto from "crypto";
 
-const SIFRE = "zyren2026";
-const OTURUM_ANAHTARI = "zyren-admin-oturum";
+const COOKIE_NAME = "zyren_admin_session";
 
-export function girisYap(sifre: string): boolean {
-  if (sifre === SIFRE) {
-    try {
-      localStorage.setItem(OTURUM_ANAHTARI, "1");
-    } catch {
-      // sessizce geç
-    }
-    return true;
-  }
-  return false;
+function getSecret(): string {
+  return process.env.SESSION_SECRET || "zyren-verse-yerel-gelistirme-anahtari";
 }
 
-export function cikisYap(): void {
-  try {
-    localStorage.removeItem(OTURUM_ANAHTARI);
-  } catch {
-    // sessizce geç
-  }
+export function getAdminPassword(): string {
+  return process.env.ADMIN_PASSWORD || "zyren2026";
 }
 
-export function girisYapildiMi(): boolean {
+function sign(value: string): string {
+  return crypto.createHmac("sha256", getSecret()).update(value).digest("hex");
+}
+
+export function createSessionToken(): string {
+  const payload = `admin.${Date.now()}`;
+  return `${payload}.${sign(payload)}`;
+}
+
+export function verifySessionToken(token?: string | null): boolean {
+  if (!token) return false;
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  const payload = `${parts[0]}.${parts[1]}`;
+  const providedSig = parts[2];
+  const expectedSig = sign(payload);
   try {
-    return localStorage.getItem(OTURUM_ANAHTARI) === "1";
+    return crypto.timingSafeEqual(Buffer.from(providedSig), Buffer.from(expectedSig));
   } catch {
     return false;
   }
+}
+
+export async function isAdminAuthenticated(): Promise<boolean> {
+  const store = await cookies();
+  const token = store.get(COOKIE_NAME)?.value;
+  return verifySessionToken(token);
+}
+
+export async function setAdminSessionCookie(): Promise<void> {
+  const store = await cookies();
+  store.set(COOKIE_NAME, createSessionToken(), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 7,
+  });
+}
+
+export async function clearAdminSessionCookie(): Promise<void> {
+  const store = await cookies();
+  store.delete(COOKIE_NAME);
 }
